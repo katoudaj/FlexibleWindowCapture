@@ -1,0 +1,34 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userprefs
+*.dbmdl
+*.VC.db
+*.VC.opendb
+
+# Build results
+bin/
+obj/
+
+# Rider
+.idea/
+
+# Files built by Visual Studio
+*.code-workspace
+
+# Local app data
+*.db
+
+# NuGet
+*.nupkg
+
+# OS files
+Thumbs.db
+Desktop.ini
+
+# JetBrains
+*.iml
+
+# WPF / .NET
+*.xaml.cs.user
