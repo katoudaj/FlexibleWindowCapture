@@ -2,6 +2,12 @@ namespace FlexibleWindowCaptureApp;
 
 public class AppSettings
 {
+    public List<string> OpenWindowIds { get; set; } = new();
+    public Dictionary<string, WindowProfile> WindowProfiles { get; set; } = new();
+}
+
+public class WindowProfile
+{
     public string SelectedWindowTitle { get; set; } = string.Empty;
     public double ScaleX { get; set; } = 1.0;
     public double ScaleY { get; set; } = 1.0;
@@ -23,3 +29,5 @@ public class WindowInfo
 
     public override string ToString() => Title;
 }
+
+

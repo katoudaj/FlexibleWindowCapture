@@ -17,19 +17,30 @@ namespace FlexibleWindowCaptureApp;
 
 public partial class MainWindow : Window
 {
+    private static AppSettings _settings = new();
+    private static readonly string _settingsFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlexibleWindowCaptureApp", "settings.json");
+    private static bool _settingsLoaded;
+
     private readonly DispatcherTimer _captureTimer;
     private readonly DispatcherTimer _saveTimer;
-    private readonly string _settingsFilePath;
-    private AppSettings _settings = new();
+    private string _windowId;
     private IntPtr _targetWindow = IntPtr.Zero;
     private int _frameCount;
     private DateTime _fpsSampleStart = DateTime.Now;
 
-    public MainWindow()
+    public MainWindow() : this(string.Empty)
+    {
+    }
+
+    public MainWindow(string windowId)
     {
         InitializeComponent();
-        _settingsFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlexibleWindowCaptureApp", "settings.json");
         Directory.CreateDirectory(Path.GetDirectoryName(_settingsFilePath)!);
+        EnsureSettingsLoaded();
+
+        _windowId = string.IsNullOrWhiteSpace(windowId)
+            ? Guid.NewGuid().ToString()
+            : windowId;
 
         _captureTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -49,7 +60,6 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        LoadSettings();
         ApplySettingsToControls();
         RefreshWindowList();
         UpdateStatus("停止中", false);
@@ -72,11 +82,15 @@ public partial class MainWindow : Window
         _saveTimer.Start();
     }
 
-    private void LoadSettings()
+    public static void EnsureSettingsLoaded()
     {
+        if (_settingsLoaded)
+            return;
+
         if (!File.Exists(_settingsFilePath))
         {
             _settings = new AppSettings();
+            _settingsLoaded = true;
             return;
         }
 
@@ -88,6 +102,23 @@ public partial class MainWindow : Window
         catch
         {
             _settings = new AppSettings();
+        }
+
+        _settingsLoaded = true;
+    }
+
+    public static IReadOnlyList<string> GetSavedWindowIds() => _settings.OpenWindowIds;
+
+    public static void SaveSettingsStatic()
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(_settingsFilePath, json, Encoding.UTF8);
+        }
+        catch
+        {
+            // Ignore static save failures here.
         }
     }
 
@@ -104,12 +135,62 @@ public partial class MainWindow : Window
         }
     }
 
+    private WindowProfile GetCurrentWindowSettings()
+    {
+        if (!_settings.WindowProfiles.TryGetValue(_windowId, out var profile))
+        {
+            profile = new WindowProfile();
+            _settings.WindowProfiles[_windowId] = profile;
+        }
+
+        return profile;
+    }
+
+    private void RegisterWindow()
+    {
+        if (!_settings.OpenWindowIds.Contains(_windowId))
+        {
+            _settings.OpenWindowIds.Add(_windowId);
+        }
+    }
+
+    private void UpdateWindowNumber()
+    {
+        var index = _settings.OpenWindowIds.IndexOf(_windowId);
+        if (index >= 0)
+        {
+            WindowNumberLabel.Text = $"ウィンドウ #{index + 1}";
+        }
+        else
+        {
+            WindowNumberLabel.Text = "ウィンドウ";
+        }
+    }
+
     private void ApplySettingsToControls()
     {
-        ScaleXSlider.Value = _settings.ScaleX;
-        ScaleYSlider.Value = _settings.ScaleY;
-        OffsetXSlider.Value = _settings.OffsetX;
-        OffsetYSlider.Value = _settings.OffsetY;
+        RegisterWindow();
+
+        var profile = GetCurrentWindowSettings();
+        ScaleXSlider.Value = profile.ScaleX;
+        ScaleYSlider.Value = profile.ScaleY;
+        OffsetXSlider.Value = profile.OffsetX;
+        OffsetYSlider.Value = profile.OffsetY;
+        if (profile.IsFullscreen)
+        {
+            WindowStyle = WindowStyle.None;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            if (WindowState == WindowState.Maximized)
+            {
+                WindowState = WindowState.Normal;
+            }
+        }
+
+        UpdateWindowNumber();
         UpdateTransform();
     }
 
@@ -117,10 +198,10 @@ public partial class MainWindow : Window
     {
         var windows = GetTopLevelWindows().Where(w => !string.IsNullOrWhiteSpace(w.Title)).ToList();
         WindowsComboBox.ItemsSource = windows;
-
-        if (!string.IsNullOrEmpty(_settings.SelectedWindowTitle))
+        var currentTitle = GetCurrentWindowSettings().SelectedWindowTitle;
+        if (!string.IsNullOrEmpty(currentTitle))
         {
-            var match = windows.FirstOrDefault(w => w.Title == _settings.SelectedWindowTitle);
+            var match = windows.FirstOrDefault(w => w.Title == currentTitle);
             if (match != null)
             {
                 WindowsComboBox.SelectedItem = match;
@@ -171,8 +252,10 @@ public partial class MainWindow : Window
         if (WindowsComboBox.SelectedItem is WindowInfo info)
         {
             _targetWindow = info.Handle;
-            _settings.SelectedWindowTitle = info.Title;
+            var profile = GetCurrentWindowSettings();
+            profile.SelectedWindowTitle = info.Title;
             SelectedWindowLabel.Text = $"{info.Title} ({info.Handle})";
+            ApplySettingsToControls();
             ScheduleSettingsSave();
         }
         else
@@ -190,15 +273,23 @@ public partial class MainWindow : Window
     private void ScaleXSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsLoaded) return;
-        _settings.ScaleX = e.NewValue;
+        var profile = GetCurrentWindowSettings();
+        profile.ScaleX = e.NewValue;
         UpdateTransform();
         ScheduleSettingsSave();
+    }
+
+    private void OpenNewWindowButton_Click(object sender, RoutedEventArgs e)
+    {
+        var newWindow = new MainWindow(Guid.NewGuid().ToString());
+        newWindow.Show();
     }
 
     private void ScaleYSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsLoaded) return;
-        _settings.ScaleY = e.NewValue;
+        var profile = GetCurrentWindowSettings();
+        profile.ScaleY = e.NewValue;
         UpdateTransform();
         ScheduleSettingsSave();
     }
@@ -206,7 +297,8 @@ public partial class MainWindow : Window
     private void OffsetXSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsLoaded) return;
-        _settings.OffsetX = e.NewValue;
+        var profile = GetCurrentWindowSettings();
+        profile.OffsetX = e.NewValue;
         UpdateTransform();
         ScheduleSettingsSave();
     }
@@ -214,24 +306,27 @@ public partial class MainWindow : Window
     private void OffsetYSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsLoaded) return;
-        _settings.OffsetY = e.NewValue;
+        var profile = GetCurrentWindowSettings();
+        profile.OffsetY = e.NewValue;
         UpdateTransform();
         ScheduleSettingsSave();
     }
 
     private void ToggleFullscreenButton_Click(object sender, RoutedEventArgs e)
     {
+        var profile = GetCurrentWindowSettings();
+
         if (WindowStyle == WindowStyle.None && WindowState == WindowState.Maximized)
         {
             WindowStyle = WindowStyle.SingleBorderWindow;
             WindowState = WindowState.Normal;
-            _settings.IsFullscreen = false;
+            profile.IsFullscreen = false;
         }
         else
         {
             WindowStyle = WindowStyle.None;
             WindowState = WindowState.Maximized;
-            _settings.IsFullscreen = true;
+            profile.IsFullscreen = true;
         }
 
         ScheduleSettingsSave();
@@ -253,14 +348,15 @@ public partial class MainWindow : Window
 
     private void UpdateTransform()
     {
-        ImageScale.ScaleX = _settings.ScaleX;
-        ImageScale.ScaleY = _settings.ScaleY;
-        ImageTranslate.X = _settings.OffsetX;
-        ImageTranslate.Y = _settings.OffsetY;
-        ScaleXText.Text = _settings.ScaleX.ToString("0.00");
-        ScaleYText.Text = _settings.ScaleY.ToString("0.00");
-        OffsetXText.Text = _settings.OffsetX.ToString("0");
-        OffsetYText.Text = _settings.OffsetY.ToString("0");
+        var profile = GetCurrentWindowSettings();
+        ImageScale.ScaleX = profile.ScaleX;
+        ImageScale.ScaleY = profile.ScaleY;
+        ImageTranslate.X = profile.OffsetX;
+        ImageTranslate.Y = profile.OffsetY;
+        ScaleXText.Text = profile.ScaleX.ToString("0.00");
+        ScaleYText.Text = profile.ScaleY.ToString("0.00");
+        OffsetXText.Text = profile.OffsetX.ToString("0");
+        OffsetYText.Text = profile.OffsetY.ToString("0");
     }
 
     private void UpdateStatus(string message, bool running)

@@ -20,11 +20,12 @@
         <Border x:Name="ControlsOverlay" Visibility="Collapsed" Width="340" Background="#1E1E1E" BorderBrush="#333" BorderThickness="1" Padding="12" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="18,56,0,0" Panel.ZIndex="140">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
-                    <TextBlock Text="Flexible Window Capture" Foreground="White" FontSize="18" FontWeight="Bold" Margin="0,0,0,12" />
-
+                    <TextBlock Text="Flexible Window Capture" Foreground="White" FontSize="18" FontWeight="Bold" Margin="0,0,0,4" />
+                    <TextBlock x:Name="WindowNumberLabel" Text="ウィンドウ #1" Foreground="LightGray" FontSize="12" Margin="0,0,0,12" />
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button x:Name="StartCaptureButton" Content="キャプチャ開始" Click="StartCaptureButton_Click" Width="120" Margin="0,0,8,0" />
-                        <Button x:Name="StopCaptureButton" Content="停止" Click="StopCaptureButton_Click" Width="80" IsEnabled="False" />
+                        <Button x:Name="StopCaptureButton" Content="停止" Click="StopCaptureButton_Click" Width="80" IsEnabled="False" Margin="0,0,8,0" />
+                        <Button Content="別ウィンドウ表示" Click="OpenNewWindowButton_Click" Width="120" />
                     </StackPanel>
 
                     <ComboBox x:Name="WindowsComboBox" Height="30" DisplayMemberPath="Title" SelectedValuePath="Handle" SelectionChanged="WindowsComboBox_SelectionChanged" DropDownOpened="WindowsComboBox_DropDownOpened" />
