@@ -25,7 +25,7 @@
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button x:Name="StartCaptureButton" Content="キャプチャ開始" Click="StartCaptureButton_Click" Width="120" Margin="0,0,8,0" />
                         <Button x:Name="StopCaptureButton" Content="停止" Click="StopCaptureButton_Click" Width="80" IsEnabled="False" Margin="0,0,8,0" />
-                        <Button Content="別ウィンドウ表示" Click="OpenNewWindowButton_Click" Width="120" />
+                        <Button Content="ウィンドウ追加" Click="OpenNewWindowButton_Click" Width="120" />
                     </StackPanel>
 
                     <ComboBox x:Name="WindowsComboBox" Height="30" DisplayMemberPath="Title" SelectedValuePath="Handle" SelectionChanged="WindowsComboBox_SelectionChanged" DropDownOpened="WindowsComboBox_DropDownOpened" />
