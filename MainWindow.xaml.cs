@@ -105,6 +105,7 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        SaveWindowBoundsToProfile();
         SaveSettings();
     }
 
@@ -170,12 +171,29 @@ public partial class MainWindow : Window
             _restoringBounds = true;
             try
             {
-                if ((profile.IsFullscreen || profile.IsMaximized) && profile.MonitorWidth > 0 && profile.MonitorHeight > 0)
+                if (profile.IsFullscreen || profile.IsMaximized)
                 {
-                    Left = profile.MonitorLeft + 100;
-                    Top = profile.MonitorTop + 100;
-                    Width = Math.Min(profile.Width, profile.MonitorWidth - 200);
-                    Height = Math.Min(profile.Height, profile.MonitorHeight - 200);
+                    if (TryGetSavedMonitorRect(profile, out var monitorRect))
+                    {
+                        WindowState = WindowState.Normal;
+                        Left = monitorRect.Left;
+                        Top = monitorRect.Top;
+                        Width = monitorRect.Width;
+                        Height = monitorRect.Height;
+                        EnsureWindowIsOnScreen();
+
+                        WindowState = WindowState.Maximized;
+                    }
+                    else
+                    {
+                        WindowState = WindowState.Normal;
+                        Width = profile.Width;
+                        Height = profile.Height;
+                        Left = profile.Left;
+                        Top = profile.Top;
+                        EnsureWindowIsOnScreen();
+                        WindowState = WindowState.Maximized;
+                    }
                 }
                 else
                 {
@@ -183,13 +201,7 @@ public partial class MainWindow : Window
                     Height = profile.Height;
                     Left = profile.Left;
                     Top = profile.Top;
-                }
-
-                EnsureWindowIsOnScreen();
-
-                if (profile.IsMaximized)
-                {
-                    WindowState = WindowState.Maximized;
+                    EnsureWindowIsOnScreen();
                 }
             }
             finally
@@ -315,7 +327,7 @@ public partial class MainWindow : Window
         if (profile.IsFullscreen)
         {
             WindowStyle = WindowStyle.None;
-            WindowState = WindowState.Maximized;
+            // Position and maximize on the saved monitor in RestoreWindowBoundsFromProfile.
         }
         else
         {
@@ -533,6 +545,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool TryGetSavedMonitorRect(WindowProfile profile, out RECT monitorRect)
+    {
+        monitorRect = default;
+        if (profile.MonitorWidth <= 0 || profile.MonitorHeight <= 0)
+            return false;
+
+        var point = new POINT { X = profile.MonitorLeft + 1, Y = profile.MonitorTop + 1 };
+        var monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        if (monitor == IntPtr.Zero)
+            return false;
+
+        var info = new MONITORINFOEX();
+        info.cbSize = Marshal.SizeOf<MONITORINFOEX>();
+        if (!GetMonitorInfo(monitor, ref info))
+            return false;
+
+        monitorRect = info.rcMonitor;
+        return true;
+    }
+
     private void DeleteOrExitButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsPrimaryWindow)
@@ -680,6 +712,9 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX lpmi);
 
@@ -697,6 +732,13 @@ public partial class MainWindow : Window
         public uint dwFlags;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
         public string szDevice;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
     }
 
     [StructLayout(LayoutKind.Sequential)]
