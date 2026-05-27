@@ -12,18 +12,32 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
         global::FlexibleWindowCaptureApp.MainWindow.EnsureSettingsLoaded();
 
         var savedIds = global::FlexibleWindowCaptureApp.MainWindow.GetSavedWindowIds();
         if (savedIds.Count == 0)
         {
-            new MainWindow().Show();
+            var main = new MainWindow();
+            MainWindow = main;
+            main.Show();
             return;
         }
 
-        foreach (var id in savedIds)
+        MainWindow? mainWindow = null;
+        for (var i = 0; i < savedIds.Count; i++)
         {
-            new MainWindow(id).Show();
+            var window = new MainWindow(savedIds[i]);
+            if (i == 0)
+            {
+                mainWindow = window;
+            }
+            window.Show();
+        }
+
+        if (mainWindow != null)
+        {
+            MainWindow = mainWindow;
         }
     }
 }

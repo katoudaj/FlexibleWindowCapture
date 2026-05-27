@@ -14,6 +14,16 @@ public class WindowProfile
     public double OffsetX { get; set; } = 0.0;
     public double OffsetY { get; set; } = 0.0;
     public bool IsFullscreen { get; set; } = false;
+    public double Left { get; set; } = 0.0;
+    public double Top { get; set; } = 0.0;
+    public double Width { get; set; } = 0.0;
+    public double Height { get; set; } = 0.0;
+    public bool IsMaximized { get; set; } = false;
+    public int MonitorLeft { get; set; } = 0;
+    public int MonitorTop { get; set; } = 0;
+    public int MonitorWidth { get; set; } = 0;
+    public int MonitorHeight { get; set; } = 0;
+    public string MonitorDeviceName { get; set; } = string.Empty;
 }
 
 public class WindowInfo

@@ -20,9 +20,11 @@ public partial class MainWindow : Window
     private static AppSettings _settings = new();
     private static readonly string _settingsFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlexibleWindowCaptureApp", "settings.json");
     private static bool _settingsLoaded;
+    private static string? _primaryWindowId;
 
     private readonly DispatcherTimer _captureTimer;
     private readonly DispatcherTimer _saveTimer;
+    private bool _restoringBounds = false;
     private string _windowId;
     private IntPtr _targetWindow = IntPtr.Zero;
     private int _frameCount;
@@ -41,6 +43,16 @@ public partial class MainWindow : Window
         _windowId = string.IsNullOrWhiteSpace(windowId)
             ? Guid.NewGuid().ToString()
             : windowId;
+
+        if (_primaryWindowId == null)
+        {
+            if (_settings.OpenWindowIds.Count == 0 || _settings.OpenWindowIds[0] == _windowId)
+            {
+                _primaryWindowId = _windowId;
+            }
+        }
+
+        SourceInitialized += MainWindow_SourceInitialized;
 
         _captureTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -61,8 +73,34 @@ public partial class MainWindow : Window
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         ApplySettingsToControls();
+        RestoreWindowBoundsFromProfile();
+        UpdateControlMode();
+        LocationChanged += Window_LocationOrSizeChanged;
+        SizeChanged += Window_LocationOrSizeChanged;
+        StateChanged += Window_StateChanged;
         RefreshWindowList();
         UpdateStatus("停止中", false);
+    }
+
+    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    {
+        if (!IsPrimaryWindow)
+        {
+            RemoveSystemCloseButton();
+        }
+    }
+
+    private void RemoveSystemCloseButton()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        var menu = GetSystemMenu(handle, false);
+        if (menu != IntPtr.Zero)
+        {
+            const uint SC_CLOSE = 0xF060;
+            const uint MF_BYCOMMAND = 0x00000000;
+            RemoveMenu(menu, SC_CLOSE, MF_BYCOMMAND);
+            DrawMenuBar(handle);
+        }
     }
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -80,6 +118,104 @@ public partial class MainWindow : Window
     {
         _saveTimer.Stop();
         _saveTimer.Start();
+    }
+
+    private void Window_LocationOrSizeChanged(object? sender, EventArgs e)
+    {
+        if (_restoringBounds) return;
+        if (!IsLoaded) return;
+        SaveWindowBoundsToProfile();
+    }
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (_restoringBounds) return;
+        if (!IsLoaded) return;
+        var profile = GetCurrentWindowSettings();
+        profile.IsMaximized = (WindowState == WindowState.Maximized);
+        ScheduleSettingsSave();
+    }
+
+    private void SaveWindowBoundsToProfile()
+    {
+        var profile = GetCurrentWindowSettings();
+
+        if (WindowState == WindowState.Normal)
+        {
+            profile.Left = Left;
+            profile.Top = Top;
+            profile.Width = Width;
+            profile.Height = Height;
+            profile.IsMaximized = false;
+        }
+        else if (WindowState == WindowState.Maximized)
+        {
+            var rb = RestoreBounds;
+            profile.Left = rb.Left;
+            profile.Top = rb.Top;
+            profile.Width = rb.Width;
+            profile.Height = rb.Height;
+            profile.IsMaximized = true;
+        }
+
+        SaveMonitorInfo(profile);
+        ScheduleSettingsSave();
+    }
+
+    private void RestoreWindowBoundsFromProfile()
+    {
+        var profile = GetCurrentWindowSettings();
+        if (profile.Width > 0 && profile.Height > 0)
+        {
+            _restoringBounds = true;
+            try
+            {
+                if ((profile.IsFullscreen || profile.IsMaximized) && profile.MonitorWidth > 0 && profile.MonitorHeight > 0)
+                {
+                    Left = profile.MonitorLeft + 100;
+                    Top = profile.MonitorTop + 100;
+                    Width = Math.Min(profile.Width, profile.MonitorWidth - 200);
+                    Height = Math.Min(profile.Height, profile.MonitorHeight - 200);
+                }
+                else
+                {
+                    Width = profile.Width;
+                    Height = profile.Height;
+                    Left = profile.Left;
+                    Top = profile.Top;
+                }
+
+                EnsureWindowIsOnScreen();
+
+                if (profile.IsMaximized)
+                {
+                    WindowState = WindowState.Maximized;
+                }
+            }
+            finally
+            {
+                _restoringBounds = false;
+            }
+        }
+    }
+
+    private void EnsureWindowIsOnScreen()
+    {
+        var screenLeft = SystemParameters.VirtualScreenLeft;
+        var screenTop = SystemParameters.VirtualScreenTop;
+        var screenWidth = SystemParameters.VirtualScreenWidth;
+        var screenHeight = SystemParameters.VirtualScreenHeight;
+
+        // If window would be mostly off-screen, move it into the primary virtual area
+        if (Left + Width < screenLeft + 50 || Left > screenLeft + screenWidth - 50)
+        {
+            Left = screenLeft + 100;
+        }
+
+        if (Top + Height < screenTop + 50 || Top > screenTop + screenHeight - 50)
+        {
+            Top = screenTop + 100;
+        }
     }
 
     public static void EnsureSettingsLoaded()
@@ -159,7 +295,7 @@ public partial class MainWindow : Window
         var index = _settings.OpenWindowIds.IndexOf(_windowId);
         if (index >= 0)
         {
-            WindowNumberLabel.Text = $"ウィンドウ #{index + 1}";
+            WindowNumberLabel.Text = index == 0 ? $"ウィンドウ #{index + 1} (Main)" : $"ウィンドウ #{index + 1}";
         }
         else
         {
@@ -184,13 +320,18 @@ public partial class MainWindow : Window
         else
         {
             WindowStyle = WindowStyle.SingleBorderWindow;
-            if (WindowState == WindowState.Maximized)
+            if (profile.IsMaximized)
+            {
+                WindowState = WindowState.Maximized;
+            }
+            else if (WindowState == WindowState.Maximized)
             {
                 WindowState = WindowState.Normal;
             }
         }
 
         UpdateWindowNumber();
+        UpdateControlMode();
         UpdateTransform();
     }
 
@@ -359,6 +500,65 @@ public partial class MainWindow : Window
         OffsetYText.Text = profile.OffsetY.ToString("0");
     }
 
+    private bool IsPrimaryWindow => _primaryWindowId == _windowId;
+
+    private void UpdateControlMode()
+    {
+        if (DeleteOrExitButton == null)
+            return;
+
+        DeleteOrExitButton.Visibility = Visibility.Visible;
+        DeleteOrExitButton.Content = IsPrimaryWindow ? "アプリ終了" : "ウィンドウ削除";
+    }
+
+    private void SaveMonitorInfo(WindowProfile profile)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero)
+            return;
+
+        var monitor = MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST);
+        if (monitor == IntPtr.Zero)
+            return;
+
+        var info = new MONITORINFOEX();
+        info.cbSize = Marshal.SizeOf<MONITORINFOEX>();
+        if (GetMonitorInfo(monitor, ref info))
+        {
+            profile.MonitorLeft = info.rcMonitor.Left;
+            profile.MonitorTop = info.rcMonitor.Top;
+            profile.MonitorWidth = info.rcMonitor.Right - info.rcMonitor.Left;
+            profile.MonitorHeight = info.rcMonitor.Bottom - info.rcMonitor.Top;
+            profile.MonitorDeviceName = info.szDevice.TrimEnd('\0');
+        }
+    }
+
+    private void DeleteOrExitButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsPrimaryWindow)
+        {
+            ExitApplication();
+        }
+        else
+        {
+            RemoveCurrentWindow();
+        }
+    }
+
+    private void RemoveCurrentWindow()
+    {
+        _settings.OpenWindowIds.Remove(_windowId);
+        _settings.WindowProfiles.Remove(_windowId);
+        SaveSettings();
+
+        Close();
+    }
+
+    private void ExitApplication()
+    {
+        Application.Current.Shutdown();
+    }
+
     private void UpdateStatus(string message, bool running)
     {
         CaptureStatusLabel.Text = message;
@@ -469,7 +669,35 @@ public partial class MainWindow : Window
     private static extern bool DeleteObject(IntPtr hObject);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
+
+    [DllImport("user32.dll")]
+    private static extern bool RemoveMenu(IntPtr hMenu, uint uPosition, uint uFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool DrawMenuBar(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX lpmi);
+
+    [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hWnd);
+
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MONITORINFOEX
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string szDevice;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
