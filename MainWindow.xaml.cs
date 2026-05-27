@@ -18,6 +18,7 @@ namespace FlexibleWindowCaptureApp;
 public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _captureTimer;
+    private readonly DispatcherTimer _saveTimer;
     private readonly string _settingsFilePath;
     private AppSettings _settings = new();
     private IntPtr _targetWindow = IntPtr.Zero;
@@ -36,6 +37,12 @@ public partial class MainWindow : Window
         };
         _captureTimer.Tick += CaptureTimer_Tick;
 
+        _saveTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(500)
+        };
+        _saveTimer.Tick += SaveTimer_Tick;
+
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
     }
@@ -51,6 +58,18 @@ public partial class MainWindow : Window
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         SaveSettings();
+    }
+
+    private void SaveTimer_Tick(object? sender, EventArgs e)
+    {
+        _saveTimer.Stop();
+        SaveSettings();
+    }
+
+    private void ScheduleSettingsSave()
+    {
+        _saveTimer.Stop();
+        _saveTimer.Start();
     }
 
     private void LoadSettings()
@@ -154,6 +173,7 @@ public partial class MainWindow : Window
             _targetWindow = info.Handle;
             _settings.SelectedWindowTitle = info.Title;
             SelectedWindowLabel.Text = $"{info.Title} ({info.Handle})";
+            ScheduleSettingsSave();
         }
         else
         {
@@ -162,7 +182,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RefreshWindows_Click(object sender, RoutedEventArgs e)
+    private void WindowsComboBox_DropDownOpened(object sender, EventArgs e)
     {
         RefreshWindowList();
     }
@@ -172,6 +192,7 @@ public partial class MainWindow : Window
         if (!IsLoaded) return;
         _settings.ScaleX = e.NewValue;
         UpdateTransform();
+        ScheduleSettingsSave();
     }
 
     private void ScaleYSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -179,6 +200,7 @@ public partial class MainWindow : Window
         if (!IsLoaded) return;
         _settings.ScaleY = e.NewValue;
         UpdateTransform();
+        ScheduleSettingsSave();
     }
 
     private void OffsetXSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -186,6 +208,7 @@ public partial class MainWindow : Window
         if (!IsLoaded) return;
         _settings.OffsetX = e.NewValue;
         UpdateTransform();
+        ScheduleSettingsSave();
     }
 
     private void OffsetYSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -193,6 +216,7 @@ public partial class MainWindow : Window
         if (!IsLoaded) return;
         _settings.OffsetY = e.NewValue;
         UpdateTransform();
+        ScheduleSettingsSave();
     }
 
     private void ToggleFullscreenButton_Click(object sender, RoutedEventArgs e)
@@ -209,11 +233,22 @@ public partial class MainWindow : Window
             WindowState = WindowState.Maximized;
             _settings.IsFullscreen = true;
         }
+
+        ScheduleSettingsSave();
     }
 
-    private void SaveSettings_Click(object sender, RoutedEventArgs e)
+    private void ToggleControlsButton_Click(object sender, RoutedEventArgs e)
     {
-        SaveSettings();
+        if (ControlsOverlay.Visibility == Visibility.Visible)
+        {
+            ControlsOverlay.Visibility = Visibility.Collapsed;
+            ToggleControlsButton.Content = "メニュー";
+        }
+        else
+        {
+            ControlsOverlay.Visibility = Visibility.Visible;
+            ToggleControlsButton.Content = "閉じる";
+        }
     }
 
     private void UpdateTransform()
