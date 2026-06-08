@@ -22,11 +22,21 @@ public partial class MainWindow : Window
     private static bool _settingsLoaded;
     private static string? _primaryWindowId;
 
+    // 共有キャプチャリソース（メインでキャプチャ、全ウィンドウで共有）
+    private static WriteableBitmap? _sharedBitmap;
+    private static Bitmap? _sharedCachedBitmap;
+    private static Graphics? _sharedCachedGraphics;
+    private static int _sharedCachedWidth;
+    private static int _sharedCachedHeight;
+    private static byte[]? _sharedCaptureBuffer;
+    private static bool _sharedIsCapturing;
+    private static IntPtr _sharedTargetWindow = IntPtr.Zero;
+    private static readonly List<MainWindow> _allWindows = new();
+
     private readonly DispatcherTimer _captureTimer;
     private readonly DispatcherTimer _saveTimer;
     private bool _restoringBounds = false;
     private string _windowId;
-    private IntPtr _targetWindow = IntPtr.Zero;
     private int _frameCount;
     private DateTime _fpsSampleStart = DateTime.Now;
 
@@ -72,14 +82,34 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        _allWindows.Add(this);
         ApplySettingsToControls();
         RestoreWindowBoundsFromProfile();
         UpdateControlMode();
         LocationChanged += Window_LocationOrSizeChanged;
         SizeChanged += Window_LocationOrSizeChanged;
         StateChanged += Window_StateChanged;
-        RefreshWindowList();
-        UpdateStatus("停止中", false);
+
+        if (IsPrimaryWindow)
+        {
+            RefreshWindowList();
+            UpdateStatus("停止中", false);
+        }
+        else
+        {
+            // サブウィンドウ: キャプチャコントロールを無効化
+            StartCaptureButton.Visibility = Visibility.Collapsed;
+            StopCaptureButton.Visibility = Visibility.Collapsed;
+            WindowsComboBox.Visibility = Visibility.Collapsed;
+            SelectedWindowLabel.Text = "メインで選択";
+            CaptureStatusLabel.Text = "共有表示";
+            FpsLabel.Visibility = Visibility.Collapsed;
+            // 共有Bitmapがあれば表示
+            if (_sharedBitmap != null)
+            {
+                PreviewImage.Source = _sharedBitmap;
+            }
+        }
     }
 
     private void MainWindow_SourceInitialized(object? sender, EventArgs e)
@@ -105,6 +135,7 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        _allWindows.Remove(this);
         SaveWindowBoundsToProfile();
         SaveSettings();
     }
@@ -370,7 +401,7 @@ public partial class MainWindow : Window
 
     private void StartCaptureButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_targetWindow == IntPtr.Zero)
+        if (_sharedTargetWindow == IntPtr.Zero)
         {
             MessageBox.Show(this, "先にキャプチャ対象のウィンドウを選択してください。", "注意", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -390,21 +421,101 @@ public partial class MainWindow : Window
         UpdateStatus("停止中", false);
     }
 
-    private void CaptureTimer_Tick(object? sender, EventArgs e)
+    private async void CaptureTimer_Tick(object? sender, EventArgs e)
     {
-        var source = CaptureWindowBitmap(_targetWindow);
-        if (source != null)
+        if (_sharedIsCapturing) return; // 前のキャプチャが完了していない場合はスキップ
+        _sharedIsCapturing = true;
+
+        try
         {
-            PreviewImage.Source = source;
+            var hwnd = _sharedTargetWindow;
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd))
+            {
+                _sharedIsCapturing = false;
+                return;
+            }
+
+            if (!GetWindowRect(hwnd, out var rect))
+            {
+                _sharedIsCapturing = false;
+                return;
+            }
+
+            var width = rect.Width;
+            var height = rect.Height;
+            if (width <= 0 || height <= 0)
+            {
+                _sharedIsCapturing = false;
+                return;
+            }
+
+            // サイズが変わった場合のみ再作成
+            if (_sharedCachedBitmap == null || width != _sharedCachedWidth || height != _sharedCachedHeight)
+            {
+                _sharedCachedGraphics?.Dispose();
+                _sharedCachedBitmap?.Dispose();
+                _sharedCachedBitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+                _sharedCachedGraphics = Graphics.FromImage(_sharedCachedBitmap);
+                _sharedBitmap = new WriteableBitmap(width, height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null);
+                _sharedCaptureBuffer = new byte[width * height * 4];
+                _sharedCachedWidth = width;
+                _sharedCachedHeight = height;
+                // 全ウィンドウに共有Bitmapを設定
+                foreach (var win in _allWindows)
+                {
+                    win.PreviewImage.Source = _sharedBitmap;
+                }
+            }
+
+            var bitmap = _sharedCachedBitmap;
+            var graphics = _sharedCachedGraphics;
+            var buffer = _sharedCaptureBuffer;
+
+            //  別スレッドでキャプチャ実行
+            await Task.Run(() =>
+            {
+                var hdc = graphics.GetHdc();
+                var success = PrintWindow(hwnd, hdc, 0);
+                graphics.ReleaseHdc(hdc);
+
+                if (!success)
+                {
+                    graphics.CopyFromScreen(rect.Left, rect.Top, 0, 0, new System.Drawing.Size(width, height), System.Drawing.CopyPixelOperation.SourceCopy);
+                }
+
+                var bitmapData = bitmap.LockBits(
+                    new Rectangle(0, 0, width, height),
+                    ImageLockMode.ReadOnly,
+                    PixelFormat.Format32bppArgb);
+                try
+                {
+                    Marshal.Copy(bitmapData.Scan0, buffer, 0, buffer.Length);
+                }
+                finally
+                {
+                    bitmap.UnlockBits(bitmapData);
+                }
+            });
+
+            // UIスレッドでWriteableBitmapに書き込み
+            _sharedBitmap.Lock();
+            Marshal.Copy(buffer, 0, _sharedBitmap.BackBuffer, buffer.Length);
+            _sharedBitmap.AddDirtyRect(new Int32Rect(0, 0, width, height));
+            _sharedBitmap.Unlock();
+
+            UpdateFps();
         }
-        UpdateFps();
+        finally
+        {
+            _sharedIsCapturing = false;
+        }
     }
 
     private void WindowsComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (WindowsComboBox.SelectedItem is WindowInfo info)
         {
-            _targetWindow = info.Handle;
+            _sharedTargetWindow = info.Handle;
             var profile = GetCurrentWindowSettings();
             profile.SelectedWindowTitle = info.Title;
             SelectedWindowLabel.Text = $"{info.Title} ({info.Handle})";
@@ -413,7 +524,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            _targetWindow = IntPtr.Zero;
+            _sharedTargetWindow = IntPtr.Zero;
             SelectedWindowLabel.Text = "なし";
         }
     }
@@ -706,46 +817,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private BitmapSource? CaptureWindowBitmap(IntPtr hwnd)
-    {
-        if (hwnd == IntPtr.Zero || !IsWindow(hwnd))
-            return null;
-
-        if (!GetWindowRect(hwnd, out var rect))
-            return null;
-
-        var width = rect.Width;
-        var height = rect.Height;
-        if (width <= 0 || height <= 0)
-            return null;
-
-        using var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-        using (var graphics = Graphics.FromImage(bitmap))
-        {
-            var hdc = graphics.GetHdc();
-            var success = PrintWindow(hwnd, hdc, 0);
-            graphics.ReleaseHdc(hdc);
-
-            if (!success)
-            {
-                using var fallback = Graphics.FromImage(bitmap);
-                fallback.CopyFromScreen(rect.Left, rect.Top, 0, 0, new System.Drawing.Size(width, height), System.Drawing.CopyPixelOperation.SourceCopy);
-            }
-        }
-
-        var hBitmap = bitmap.GetHbitmap();
-        try
-        {
-            var source = Imaging.CreateBitmapSourceFromHBitmap(hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-            source.Freeze();
-            return source;
-        }
-        finally
-        {
-            DeleteObject(hBitmap);
-        }
-    }
-
     private IEnumerable<WindowInfo> GetTopLevelWindows()
     {
         var windows = new List<WindowInfo>();
@@ -795,6 +866,9 @@ public partial class MainWindow : Window
 
     [DllImport("gdi32.dll", SetLastError = true)]
     private static extern bool DeleteObject(IntPtr hObject);
+
+    [DllImport("kernel32.dll", EntryPoint = "RtlMoveMemory")]
+    private static extern void CopyMemory(IntPtr dest, IntPtr src, uint count);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
