@@ -42,26 +42,26 @@
                     <TextBlock Text="表示調整" Foreground="White" FontSize="16" Margin="0,0,0,8" />
                     <TextBlock Text="横倍率" Foreground="White" Margin="0,4,0,0" />
                     <StackPanel Orientation="Horizontal">
-                        <Slider x:Name="ScaleXSlider" Minimum="0.2" Maximum="3.0" Value="1" TickFrequency="0.1" ValueChanged="ScaleXSlider_ValueChanged" Width="220" />
-                        <TextBlock x:Name="ScaleXText" Width="60" Foreground="White" TextAlignment="Right" Margin="8,0,0,0" />
+                        <Slider x:Name="ScaleXSlider" Minimum="0.05" Maximum="10.0" Value="1" SmallChange="0.01" LargeChange="0.1" ValueChanged="ScaleXSlider_ValueChanged" Width="180" />
+                        <TextBox x:Name="ScaleXTextBox" Width="60" Text="1.00" Margin="8,0,0,0" VerticalContentAlignment="Center" LostFocus="ScaleXTextBox_LostFocus" KeyDown="ScaleXTextBox_KeyDown" />
                     </StackPanel>
 
                     <TextBlock Text="縦倍率" Foreground="White" Margin="0,8,0,0" />
                     <StackPanel Orientation="Horizontal">
-                        <Slider x:Name="ScaleYSlider" Minimum="0.2" Maximum="3.0" Value="1" TickFrequency="0.1" ValueChanged="ScaleYSlider_ValueChanged" Width="220" />
-                        <TextBlock x:Name="ScaleYText" Width="60" Foreground="White" TextAlignment="Right" Margin="8,0,0,0" />
+                        <Slider x:Name="ScaleYSlider" Minimum="0.05" Maximum="10.0" Value="1" SmallChange="0.01" LargeChange="0.1" ValueChanged="ScaleYSlider_ValueChanged" Width="180" />
+                        <TextBox x:Name="ScaleYTextBox" Width="60" Text="1.00" Margin="8,0,0,0" VerticalContentAlignment="Center" LostFocus="ScaleYTextBox_LostFocus" KeyDown="ScaleYTextBox_KeyDown" />
                     </StackPanel>
 
                     <TextBlock Text="表示位置 X" Foreground="White" Margin="0,8,0,0" />
                     <StackPanel Orientation="Horizontal">
-                        <Slider x:Name="OffsetXSlider" Minimum="-800" Maximum="800" Value="0" TickFrequency="10" ValueChanged="OffsetXSlider_ValueChanged" Width="220" />
-                        <TextBlock x:Name="OffsetXText" Width="60" Foreground="White" TextAlignment="Right" Margin="8,0,0,0" />
+                        <Slider x:Name="OffsetXSlider" Minimum="-3000" Maximum="3000" Value="0" TickFrequency="10" ValueChanged="OffsetXSlider_ValueChanged" Width="180" />
+                        <TextBox x:Name="OffsetXTextBox" Width="60" Text="0" Margin="8,0,0,0" VerticalContentAlignment="Center" LostFocus="OffsetXTextBox_LostFocus" KeyDown="OffsetXTextBox_KeyDown" />
                     </StackPanel>
 
                     <TextBlock Text="表示位置 Y" Foreground="White" Margin="0,8,0,0" />
                     <StackPanel Orientation="Horizontal">
-                        <Slider x:Name="OffsetYSlider" Minimum="-600" Maximum="600" Value="0" TickFrequency="10" ValueChanged="OffsetYSlider_ValueChanged" Width="220" />
-                        <TextBlock x:Name="OffsetYText" Width="60" Foreground="White" TextAlignment="Right" Margin="8,0,0,0" />
+                        <Slider x:Name="OffsetYSlider" Minimum="-3000" Maximum="3000" Value="0" TickFrequency="10" ValueChanged="OffsetYSlider_ValueChanged" Width="180" />
+                        <TextBox x:Name="OffsetYTextBox" Width="60" Text="0" Margin="8,0,0,0" VerticalContentAlignment="Center" LostFocus="OffsetYTextBox_LostFocus" KeyDown="OffsetYTextBox_KeyDown" />
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">

@@ -506,10 +506,106 @@ public partial class MainWindow : Window
         ImageScale.ScaleY = profile.ScaleY;
         ImageTranslate.X = profile.OffsetX;
         ImageTranslate.Y = profile.OffsetY;
-        ScaleXText.Text = profile.ScaleX.ToString("0.00");
-        ScaleYText.Text = profile.ScaleY.ToString("0.00");
-        OffsetXText.Text = profile.OffsetX.ToString("0");
-        OffsetYText.Text = profile.OffsetY.ToString("0");
+        ScaleXTextBox.Text = profile.ScaleX.ToString("0.00");
+        ScaleYTextBox.Text = profile.ScaleY.ToString("0.00");
+        OffsetXTextBox.Text = profile.OffsetX.ToString("0");
+        OffsetYTextBox.Text = profile.OffsetY.ToString("0");
+    }
+
+    private void ScaleXTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (double.TryParse(ScaleXTextBox.Text, out var value))
+        {
+            value = Math.Clamp(value, ScaleXSlider.Minimum, ScaleXSlider.Maximum);
+            ScaleXSlider.Value = value;
+        }
+        else
+        {
+            ScaleXTextBox.Text = GetCurrentWindowSettings().ScaleX.ToString("0.00");
+        }
+    }
+
+    private void ScaleXTextBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            ScaleXTextBox_LostFocus(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void ScaleYTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (double.TryParse(ScaleYTextBox.Text, out var value))
+        {
+            value = Math.Clamp(value, ScaleYSlider.Minimum, ScaleYSlider.Maximum);
+            ScaleYSlider.Value = value;
+        }
+        else
+        {
+            ScaleYTextBox.Text = GetCurrentWindowSettings().ScaleY.ToString("0.00");
+        }
+    }
+
+    private void ScaleYTextBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            ScaleYTextBox_LostFocus(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void OffsetXTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (double.TryParse(OffsetXTextBox.Text, out var value))
+        {
+            value = Math.Clamp(value, OffsetXSlider.Minimum, OffsetXSlider.Maximum);
+            OffsetXSlider.Value = value;
+        }
+        else
+        {
+            OffsetXTextBox.Text = OffsetXSlider.Value.ToString("0");
+        }
+    }
+
+    private void OffsetXTextBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            OffsetXTextBox_LostFocus(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void OffsetYTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (double.TryParse(OffsetYTextBox.Text, out var value))
+        {
+            value = Math.Clamp(value, OffsetYSlider.Minimum, OffsetYSlider.Maximum);
+            OffsetYSlider.Value = value;
+        }
+        else
+        {
+            OffsetYTextBox.Text = OffsetYSlider.Value.ToString("0");
+        }
+    }
+
+    private void OffsetYTextBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            OffsetYTextBox_LostFocus(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void ResetPositionButton_Click(object sender, RoutedEventArgs e)
+    {
+        ScaleXSlider.Value = 1.0;
+        ScaleYSlider.Value = 1.0;
+        OffsetXSlider.Value = 0.0;
+        OffsetYSlider.Value = 0.0;
     }
 
     private bool IsPrimaryWindow => _primaryWindowId == _windowId;
